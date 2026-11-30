@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1 (draft)
+
+- Make the paper's GPST statistical layer the default for offline inference.
+  Distribute the exact calibrated G-COMP threshold, rounding floor, C*
+  cross-fit weights and full whole-chain delete-one diagnostics.
+- Save actual per-frame graph term counts and support shared shell cuts in
+  the dump converter. Keep the legacy packages and v1.0 CLI option.
+- Add paper-derived and synthetic tests and document platform differences.
+
 ## 0.1.0 (2026-11-25)
 
 First public release, accompanying arXiv:2611.32129.

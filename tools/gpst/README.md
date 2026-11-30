@@ -1,18 +1,18 @@
 # Geometric-probe spin temperature (GPST)
 
-**Known limitation:** `test_uniform_incompatible_force` has a roundoff-scale
-combined point estimate whose sign controls rejection in the retained v1.0.0
-code. Its status can vary across platforms; each tested Linux path passes
-39 of the original 40 tests. `IDENTIFIED` is insufficient for use as a
-temperature when the point is at roundoff scale, SE is zero, or the denominator
-interval is unresolved. See [raw values, provenance and scope](KNOWN-LIMITATIONS.md)
-and [validation results](../../VALIDATION.md). Sources and assertions are unchanged.
+The default estimator in `infer.py` is the statistical layer used in
+[arXiv:2611.32129](https://arxiv.org/abs/2611.32129). It uses two-fold
+cross-fitting across independent chains, C* weights, whole-chain delete-one
+retraining, a Fieller confidence set and the calibrated G-COMP compatibility
+test with its rounding floor. It uses unit spins and their first-order
+conservative forces. It requires Python 3.10 or later, NumPy and SciPy.
 
-The reported observable is T_GP. The reference `tspin` implementation is
-v1.0.0; `tspin_v1_1` is the independently tested accelerated implementation.
-Source manifests are retained. NumPy and SciPy are required; pytest is needed
-for tests. Neither implementation evaluates a model. Sampling qualification
-and physical acceptance are separate from the estimator status.
+The calibrated squared threshold is stored as an exact fraction. Import the
+package from this directory with `import statistical`, then call
+`statistical.analyze(records, seed_ids, kb=..., dt=...)`. There is no
+calibration download or fitting step. The returned threshold-kind label
+identifies the reviewed calibration; it does not attest to the host environment. The calibration environment, exact
+artifact hash and source manifest hash are in [PROVENANCE.json](PROVENANCE.json).
 
 This is an offline tool. The 66.5–510.9 microsecond measurements in the
 manuscript refer to an online compute that is not included here. They are not
@@ -37,15 +37,44 @@ python tools/gpst/infer.py --kb "$KB_EV_K" --dt "$SAVED_INTERVAL_PS" \
   --records a.npz b.npz c.npz d.npz e.npz f.npz --output estimate.json
 ```
 
-The first command saves sufficient moments per chain. Supply independent chains
-to the second command. `--dt` is the interval between saved frames in ps, not
-the MD timestep. A returned status other than IDENTIFIED must not be presented
-as a certified temperature. No bath target is supplied to the estimator.
-The minimal fixture and adapter-negative tests are in tests/test_adapter.py.
+Run the converter for each chain. Use the same physical cutoff and reference
+shell cuts across the ensemble. For example, convert the first dump to
+`a.npz`, then pass `--shell-reference a.npz` when converting each other
+dump. The converter records the number of magnetic sites plus undirected
+magnetic edges from each frame's instantaneous graph in
+`gcomp_terms_per_frame`. The default estimator needs the fixed-channel
+and learned-basis sufficient moments, denominator bounds and these actual
+counts. For older records lacking the new quantities, regenerate moments
+from the accepted-state dumps. A record lacking valid counts cannot receive
+a calibrated primary temperature.
+
+Supply at least six independent chains, in the same order as their unique
+IDs. The order determines the two folds. `--dt` is the saved-frame interval
+in ps. Inspect `channels.CF_GMM.status`, `temperature_K` and
+`confidence_set_K`, and `compatibility_gate.status` and
+`admission_allowed`. Report a primary temperature only for an identified
+finite interval admitted by G-COMP. Upstream refusals and compatibility
+failures are returned in the JSON. A diagnostic stored under
+`ungated_diagnostics` is not an admitted temperature. Sampling qualification
+and physical interpretation remain separate decisions.
+
+For a working example with eight short paper-derived records, from the repo root:
+
+```sh
+python tools/gpst/infer.py --records tools/gpst/tests/data/bcc-fe/chain-*.npz \
+  --seed-ids 0 1 2 3 4 5 6 7 --kb 8.617343e-5 --dt 0.1 --output estimate.json
+```
+
+The original v1.0 reference and accelerated v1.1 packages remain at
+`reference/tspin` and `accelerated/tspin_v1_1` for existing imports,
+source manifests and historical comparisons. Add `--legacy` to `infer.py`
+to invoke v1.0. Its statuses and uncertainty conventions differ from the
+paper estimator. See [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).
 
 ## Tests and optional native kernel
 
 ```sh
+python -m pytest -q -p no:cacheprovider tools/gpst/tests/test_statistical.py tools/gpst/tests/test_adapter.py
 python -m pytest -q -p no:cacheprovider tools/gpst/tests/test_reference.py
 cc -std=c99 -O3 -fno-fast-math -ffp-contract=off -shared -fPIC \
   tools/gpst/accelerated/tspin_v1_1/edge_kernel.c -lm \
@@ -62,9 +91,9 @@ PROVENANCE.json.
 
 ## License
 
-The GPST tools in this directory, including the reference and accelerated
+The GPST tools in this directory, including the paper, reference and accelerated
 implementations, the dump adapter, the inference script and the tests, are
 licensed under the GNU Affero General Public License, version 3 only
 (SPDX: `AGPL-3.0-only`); see [LICENSE](LICENSE).
-Copyright (C) 2026 Yuanmai Zheng. The source files are kept identical to their
-recorded manifests, so they carry no per-file license header.
+Copyright (C) 2026 Yuanmai Zheng. Frozen numerical sources retain their original text; their
+SPDX notices are recorded in statistical/REUSE.toml.
