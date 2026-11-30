@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copyright (C) 2026 Yuanmai Zheng
 """Read accepted-state orthogonal custom dumps; never evaluate a potential."""
 import argparse
 import json
@@ -5,8 +7,8 @@ from pathlib import Path
 import sys
 import numpy as np
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / 'reference'))
-import tspin
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import statistical as tspin
 
 FIELDS = ['id', 'x', 'y', 'z'] + [f'c_gp[{i}]' for i in range(1, 8)]
 
@@ -67,6 +69,23 @@ def read_dump(path, *, hbar, accept_every, force_contract_confirmed):
     )
 
 
+def record_moments(frame, cutoff, shell_cuts=None):
+    """Use the actual magnetic graph at each sampled geometry for the roundoff bound."""
+    positions = frame.positions[:, frame.magnetic_mask]
+    graph = tspin.build_graph(positions[0], frame.cell[0], frame.pbc, cutoff, shell_cuts=shell_cuts)
+    moments = tspin.compute_moments(frame, cutoff, graph=graph)
+    sites = positions.shape[1]
+    terms = np.full(len(positions), sites + len(graph['i']), dtype=np.int64)
+    for i in range(1, len(terms)):
+        if np.array_equal(positions[i], positions[0]) and np.array_equal(frame.cell[i], frame.cell[0]):
+            continue
+        current = tspin.build_graph(positions[i], frame.cell[i], frame.pbc, cutoff,
+                                    shell_cuts=graph['shell_cuts'])
+        terms[i] = sites + len(current['i'])
+    moments['gcomp_terms_per_frame'] = terms
+    return moments
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('dump', type=Path)
@@ -75,10 +94,16 @@ def main():
     parser.add_argument('--cutoff', required=True, type=float, help='Probe cutoff in Angstrom')
     parser.add_argument('--accept-every', required=True, type=int)
     parser.add_argument('--force-contract-confirmed', action='store_true')
+    parser.add_argument('--shell-reference', type=Path,
+                        help='Reuse shell cuts from the first chain of the same ensemble')
     args = parser.parse_args()
     frame = read_dump(args.dump, hbar=args.hbar, accept_every=args.accept_every,
                       force_contract_confirmed=args.force_contract_confirmed)
-    moments = tspin.compute_moments(frame, args.cutoff)
+    cuts = None
+    if args.shell_reference is not None:
+        with np.load(args.shell_reference, allow_pickle=False) as reference:
+            cuts = reference['shell_cuts']
+    moments = record_moments(frame, args.cutoff, cuts)
     np.savez(args.output, **moments)
     print(json.dumps(dict(frames=len(frame.frame_index), atoms=len(frame.atom_ids),
                           output=str(args.output), force_conversion='f=hbar*fm')))
