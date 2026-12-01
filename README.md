@@ -36,7 +36,7 @@ patch to its LAMMPS. No model files are distributed.
 | `cmake/SPINGNN.cmake` | CMake module for the package |
 | `doc/` | Manual pages for `fix spin/lpsib`, `fix spin/sib`, `fix spin/sib_npt` and the spin-aware Allegro and NequIP pair styles |
 | `examples/SPINGNN/` | Input scripts for bcc Fe with analytic exchange (CFI and native SIB) and a CrSBr template for an Allegro model |
-| `tools/gpst/` | GPST: reference and accelerated Python implementations, dump adapter, inference script and tests |
+| `tools/gpst/` | GPST: paper statistical layer and legacy reference and accelerated implementations, dump adapter, inference script and tests |
 | `docs/USING-OTHER-POTENTIALS.md` | How to use your own potential |
 | `install.sh` | Installer |
 | `VALIDATION.md` | What has been tested, and how |
@@ -48,7 +48,7 @@ patch to its LAMMPS. No model files are distributed.
 | SpinGNN | Tag [`v0.1.0`](https://github.com/Hyyu-Lab/SpinGNN/tree/v0.1.0) of Hyyu-Lab/SpinGNN, which provides LAMMPS with the SPIN package and the spin-aware ML pair styles. SpinGNN 2.x has a different layout and is not supported by this release. |
 | Build | CMake, a C++17 compiler, MPI and a LibTorch build compatible with your models (SpinGNN depends on LibTorch) |
 | Installer | Bash, Git and GNU coreutils (`sha256sum`) |
-| GPST | Python 3 with NumPy and SciPy; pytest for the tests; optionally a C compiler for the native kernel |
+| GPST | Python 3.10 or later with NumPy and SciPy; pytest for the tests; optionally a C compiler for the native kernel |
 
 The validated build used GCC 10.5.0 and OpenMPI 4.1.6 on Linux; see
 [VALIDATION.md](VALIDATION.md).
@@ -152,13 +152,13 @@ python tools/gpst/infer.py --kb "$KB_EV_K" --dt "$SAVED_INTERVAL_PS" \
 ```
 
 The first command reduces one trajectory (one independent chain) to the
-moments GPST needs. The second combines several independent chains into a
+moments GPST needs. The default in the second command implements the paper statistical layer, combining at least six independent chains into a
 temperature estimate with its uncertainty. Pass ħ (LAMMPS `hplanck/(2π)`, in
 eV ps) and k_B (in eV/K) explicitly for your unit system. `--dt` is the
 interval between saved frames in ps, not the MD timestep. Unit spins and
 `fm` must come from the same accepted state, so keep `accept` equal to the
-dump interval. Report a temperature only when the returned status is
-`IDENTIFIED`. Details, tests and the optional native kernel are described in
+dump interval. For chains after the first, reuse its shell cuts with `--shell-reference a.npz`.
+Report a temperature only when CF_GMM is `IDENTIFIED` and G-COMP admits it. Details, tests and the optional native kernel are described in
 [tools/gpst/README.md](tools/gpst/README.md).
 
 ## Works with any magnetic potential
@@ -198,7 +198,7 @@ per-step work. See [VALIDATION.md](VALIDATION.md).
 6. The simplified Nurdin temperature of LAMMPS `compute spin` assumes an
    energy linear in each spin and is not valid for general ML potentials; use
    GPST instead.
-7. GPST has a known platform-dependent result on one degenerate test input
+7. The legacy GPST implementations have a known platform-dependent result on one degenerate test input
    whose combined estimate is at floating-point roundoff scale. Do not use an
    `IDENTIFIED` result as a temperature when the point estimate is at
    roundoff scale, its standard error is zero, or the denominator interval is
