@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1 (draft)
+## 0.1.1 (2026-12-02)
 
 - Make the paper's GPST statistical layer the default for offline inference.
   Distribute the exact calibrated G-COMP threshold, rounding floor, C*
